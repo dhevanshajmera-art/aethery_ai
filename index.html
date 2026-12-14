@@ -63,9 +63,11 @@
     <!-- SIDEBAR -->
     <aside class="menubar">
         <h2>
-            <img src="aethery.png" alt="Aethery Logo">
+            <img src="aethery.png" alt="Aethery Logo" class="aethery" id="aethery">
             Aethery
-        </h2>
+        </h2> 
+        
+
 
         <ul class="unordered-list">
             <li id="new-chat" role="button" tabindex="0" title="Start a new chat">
@@ -136,6 +138,10 @@
 
     <!-- MAIN CONTENT -->
     <main class="mainmenu">
+        <!-- Floating Logo Button (shown when sidebar is closed) -->
+        <button id="floating-aethery-btn" title="Open menu" style="display: none;">
+            <img src="aethery.png" alt="Open Aethery Menu">
+        </button>
 
         <section id="images-menu" class="imgmenu">
             <h2>Images</h2>
