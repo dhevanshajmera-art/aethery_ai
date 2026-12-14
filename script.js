@@ -52,6 +52,9 @@ const menus = {
     }
 };
 
+const aethery = document.getElementById("aethery");
+
+
 
 // ======================================================
 // APPLICATION STATE
@@ -3682,3 +3685,27 @@ if (micButton) {
     );
 
 });
+
+const sidebarMenu = document.querySelector("#sidebar") ||
+                    document.querySelector(".sidebar") ||
+                    document.querySelector("aside");
+
+const floatingAetheryBtn = document.getElementById("floating-aethery-btn");
+
+if (aethery && sidebarMenu) {
+    aethery.addEventListener("click", () => {
+        sidebarMenu.classList.toggle("closed");
+
+        if (floatingAetheryBtn) {
+            floatingAetheryBtn.style.display =
+                sidebarMenu.classList.contains("closed") ? "flex" : "none";
+        }
+    });
+}
+
+if (floatingAetheryBtn && sidebarMenu) {
+    floatingAetheryBtn.addEventListener("click", () => {
+        sidebarMenu.classList.remove("closed");
+        floatingAetheryBtn.style.display = "none";
+    });
+}
