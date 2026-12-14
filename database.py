@@ -167,7 +167,6 @@ def initialize_database():
             )
         """)
 
-
         # ---------------- ACCOUNTS ----------------
 
         connection.execute("""
@@ -267,9 +266,7 @@ def save_exchange(conversation_id, user_content, assistant_content):
             assistant_content
         )
 
-
 def replace_last_exchange(conversation_id, user_content, assistant_content):
-
     with db() as connection:
 
         rows = connection.execute(
@@ -1005,3 +1002,285 @@ def reject_memory_suggestion(user_id, suggestion_id):
         )
 
         return cursor.rowcount > 0
+
+    # --------------------------------------------------
+# ACCOUNT FUNCTIONS
+# --------------------------------------------------
+
+DEFAULT_SETTINGS = {
+    "memory_suggestions": True,
+    "answer_style": "balanced",
+}
+
+ANSWER_STYLES = ("balanced", "concise", "detailed")
+
+
+def conversation_prefix(user_id):
+    """Every conversation of a user has an ID starting with this."""
+
+    return f"u{int(user_id)}-"
+
+
+def _public_user(row):
+
+    try:
+        stored = json.loads(row["settings"] or "{}")
+    except json.JSONDecodeError:
+        stored = {}
+
+    settings = dict(DEFAULT_SETTINGS)
+
+    if isinstance(stored, dict):
+        settings.update(
+            {
+                key: value
+                for key, value in stored.items()
+                if key in DEFAULT_SETTINGS
+            }
+        )
+
+    return {
+        "id": row["id"],
+        "email": row["email"],
+        "display_name": row["display_name"],
+        "settings": settings,
+        "created_at": row["created_at"],
+    }
+
+
+def create_user(email, display_name, password_hash):
+    """
+    Create an account.
+
+    Returns (user_id, is_first_user). The very first account takes over
+    memories created before accounts existed.
+    """
+
+    try:
+
+        with db() as connection:
+
+            cursor = connection.execute(
+                """
+                INSERT INTO users (email, display_name, password_hash)
+                VALUES (?, ?, ?)
+                """,
+                (email, display_name, password_hash)
+            )
+
+            user_id = cursor.lastrowid
+
+            total = connection.execute(
+                "SELECT COUNT(*) AS total FROM users"
+            ).fetchone()["total"]
+
+            is_first = total == 1
+
+            if is_first:
+
+                connection.execute(
+                    "UPDATE memories SET user_id = ? WHERE user_id IS NULL",
+                    (user_id,)
+                )
+
+                connection.execute(
+                    """
+                    UPDATE memory_suggestions
+                    SET user_id = ?
+                    WHERE user_id IS NULL
+                    """,
+                    (user_id,)
+                )
+
+            return user_id, is_first
+
+    except sqlite3.IntegrityError:
+
+        raise ValueError(
+            "An account with this email already exists."
+        )
+
+
+def get_user_by_email(email):
+    """Returns the user INCLUDING the password hash, or None."""
+
+    with db() as connection:
+
+        row = connection.execute(
+            "SELECT * FROM users WHERE email = ?",
+            (email,)
+        ).fetchone()
+
+        return dict(row) if row else None
+
+
+def get_user(user_id):
+    """Returns the public user (no password hash), or None."""
+
+    with db() as connection:
+
+        row = connection.execute(
+            "SELECT * FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+
+        return _public_user(row) if row else None
+
+
+def get_password_hash(user_id):
+
+    with db() as connection:
+
+        row = connection.execute(
+            "SELECT password_hash FROM users WHERE id = ?",
+            (user_id,)
+        ).fetchone()
+
+        return row["password_hash"] if row else None
+
+
+def update_display_name(user_id, display_name):
+
+    with db() as connection:
+
+        connection.execute(
+            "UPDATE users SET display_name = ? WHERE id = ?",
+            (display_name, user_id)
+        )
+
+
+def update_password_hash(user_id, password_hash):
+
+    with db() as connection:
+
+        connection.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (password_hash, user_id)
+        )
+
+
+def get_user_settings(user_id):
+
+    user = get_user(user_id)
+
+    return user["settings"] if user else dict(DEFAULT_SETTINGS)
+
+
+def update_user_settings(user_id, updates):
+
+    if not isinstance(updates, dict):
+        raise ValueError("Invalid settings.")
+
+    settings = get_user_settings(user_id)
+
+    if "memory_suggestions" in updates:
+
+        if not isinstance(updates["memory_suggestions"], bool):
+            raise ValueError("Invalid memory setting.")
+
+        settings["memory_suggestions"] = updates["memory_suggestions"]
+
+    if "answer_style" in updates:
+
+        if updates["answer_style"] not in ANSWER_STYLES:
+            raise ValueError("Invalid answer style.")
+
+        settings["answer_style"] = updates["answer_style"]
+
+    with db() as connection:
+
+        connection.execute(
+            "UPDATE users SET settings = ? WHERE id = ?",
+            (json.dumps(settings), user_id)
+        )
+
+    return settings
+
+
+def delete_user_conversations(user_id):
+
+    with db() as connection:
+
+        connection.execute(
+            "DELETE FROM conversations WHERE id LIKE ?",
+            (conversation_prefix(user_id) + "%",)
+        )
+
+
+def delete_user_account(user_id):
+    """Delete the user and everything stored for them in the database."""
+
+    delete_user_conversations(user_id)
+
+    with db() as connection:
+
+        connection.execute(
+            "DELETE FROM memories WHERE user_id = ?",
+            (user_id,)
+        )
+
+        connection.execute(
+            "DELETE FROM memory_suggestions WHERE user_id = ?",
+            (user_id,)
+        )
+
+        connection.execute(
+            "DELETE FROM users WHERE id = ?",
+            (user_id,)
+        )
+
+
+def export_user_data(user_id):
+    """Everything stored on the server for this user, as plain data."""
+
+    user = get_user(user_id)
+
+    if not user:
+        return None
+
+    conversations = []
+
+    with db() as connection:
+
+        rows = connection.execute(
+            """
+            SELECT id, title, created_at, updated_at
+            FROM conversations
+            WHERE id LIKE ?
+            ORDER BY created_at
+            """,
+            (conversation_prefix(user_id) + "%",)
+        ).fetchall()
+
+        for row in rows:
+
+            messages = connection.execute(
+                """
+                SELECT role, content, created_at
+                FROM messages
+                WHERE conversation_id = ?
+                ORDER BY id
+                """,
+                (row["id"],)
+            ).fetchall()
+
+            conversations.append({
+                "id": row["id"][len(conversation_prefix(user_id)):],
+                "title": row["title"],
+                "created_at": row["created_at"],
+                "messages": [
+                    dict(message)
+                    for message in messages
+                ],
+            })
+
+    return {
+        "profile": {
+            "email": user["email"],
+            "display_name": user["display_name"],
+            "created_at": user["created_at"],
+        },
+        "settings": user["settings"],
+        "memories": get_memories(user_id),
+        "conversations": conversations,
+    }
