@@ -16,12 +16,11 @@
     // When Flask serves this page (http://127.0.0.1:5000), everything is
     // on one address, which is the most reliable way to keep you logged in.
     const servedByFlask =
-        window.location.protocol.startsWith("http") &&
-        window.location.port === "5000";
+        window.location.protocol.startsWith("https");
 
     const BACKEND = servedByFlask
         ? window.location.origin
-        : "http://127.0.0.1:5000";
+        : "https://aethery-ai.onrender.com";
 
     window.AETHERY_BACKEND = BACKEND;
 
