@@ -1778,3 +1778,63 @@ body.auth-open .mainmenu {
     color: #FCA5A5;
     border-color: #FCA5A5;
 }
+
+/* Sidebar Collapse on Aethery Logo Click */
+#sidebar, .sidebar, aside {
+    transition: width 0.25s ease, min-width 0.25s ease;
+}
+
+#sidebar.collapsed, .sidebar.collapsed, aside.collapsed {
+    width: 68px !important;
+    min-width: 68px !important;
+    overflow: hidden;
+}
+
+#sidebar.collapsed > *:not(#aethery):not(:has(#aethery)),
+.sidebar.collapsed > *:not(#aethery):not(:has(#aethery)),
+aside.collapsed > *:not(#aethery):not(:has(#aethery)) {
+    display: none !important;
+}
+
+#sidebar.collapsed :has(> #aethery) > *:not(#aethery),
+.sidebar.collapsed :has(> #aethery) > *:not(#aethery),
+aside.collapsed :has(> #aethery) > *:not(#aethery) {
+    display: none !important;
+}
+
+/* Completely hide the sidebar when closed */
+#sidebar.closed,
+.sidebar.closed,
+aside.closed {
+    display: none !important;
+}
+
+/* Floating Aethery logo outside the sidebar */
+#floating-aethery-btn {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    padding: 6px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    transition: transform 0.2s ease, background 0.2s ease;
+}
+
+#floating-aethery-btn:hover {
+    transform: scale(1.06);
+    background: rgba(255, 255, 255, 0.16);
+}
+
+#floating-aethery-btn img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
