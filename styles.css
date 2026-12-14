@@ -1831,6 +1831,7 @@ aside.closed {
 #floating-aethery-btn:hover {
     transform: scale(1.06);
     background: rgba(255, 255, 255, 0.16);
+    cursor: pointer;
 }
 
 #floating-aethery-btn img {
