@@ -3696,6 +3696,9 @@ if (aethery && sidebarMenu) {
     aethery.addEventListener("click", () => {
         sidebarMenu.classList.toggle("closed");
 
+        let menu = document.querySelector(".mainmenu");
+        menu.style.marginLeft = sidebarMenu.classList.contains("closed") ? "0" : "250px";
+
         if (floatingAetheryBtn) {
             floatingAetheryBtn.style.display =
                 sidebarMenu.classList.contains("closed") ? "flex" : "none";
@@ -3707,5 +3710,7 @@ if (floatingAetheryBtn && sidebarMenu) {
     floatingAetheryBtn.addEventListener("click", () => {
         sidebarMenu.classList.remove("closed");
         floatingAetheryBtn.style.display = "none";
+        let menu = document.querySelector(".mainmenu");
+        menu.style.marginLeft = sidebarMenu.classList.contains("closed") ? "0" : "250px";
     });
 }
