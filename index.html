@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#09090B">
+    <meta name="description" content="Aethery is your personal AI assistant for questions, ideas, coding, and planning.">
+
+    <title>Aethery - Your Personal AI Assistant</title>
+
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js" defer></script>
+    <script src="account.js" defer></script>
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+
+    <!-- LOGIN / SIGN UP -->
+    <div id="auth-screen" class="auth-screen" hidden>
+        <div class="auth-card">
+            <div class="auth-brand">
+                <img src="aethery.png" alt="">
+                <span>Aethery</span>
+            </div>
+
+            <h1 id="auth-title">Welcome back</h1>
+            <p id="auth-subtitle" class="auth-subtitle">Log in to continue to Aethery.</p>
+
+            <div class="auth-tabs" role="tablist">
+                <button type="button" id="tab-login" class="auth-tab active" role="tab">Log in</button>
+                <button type="button" id="tab-signup" class="auth-tab" role="tab">Sign up</button>
+            </div>
+
+            <form id="auth-form" novalidate>
+                <label class="auth-field" id="name-field" hidden>
+                    Name
+                    <input type="text" id="auth-name" autocomplete="name" maxlength="40"
+                        placeholder="What should Aethery call you?">
+                </label>
+
+                <label class="auth-field">
+                    Email
+                    <input type="email" id="auth-email" autocomplete="email"
+                        placeholder="you@example.com" required>
+                </label>
+
+                <label class="auth-field">
+                    Password
+                    <input type="password" id="auth-password" autocomplete="current-password"
+                        placeholder="At least 8 characters" required>
+                </label>
+
+                <p id="auth-error" class="auth-error" role="alert" hidden></p>
+
+                <button type="submit" id="auth-submit" class="auth-submit">Log in</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <aside class="menubar">
+        <h2>
+            <img src="aethery.png" alt="Aethery Logo">
+            Aethery
+        </h2>
+
+        <ul class="unordered-list">
+            <li id="new-chat" role="button" tabindex="0" title="Start a new chat">
+                NEW CHAT
+                <img src="chat2.png" alt="">
+            </li>
+
+            <li id="images" role="button" tabindex="0" title="Create images">
+                IMAGES
+                <img src="img-icon.png" alt="">
+            </li>
+
+            <li id="schedule" role="button" tabindex="0" title="Schedule tasks">
+                SCHEDULED
+                <img src="schedules.png" alt="">
+            </li>
+
+            <li id="library" role="button" tabindex="0" title="Open your library">
+                LIBRARY
+                <img src="library.png" alt="">
+            </li>
+
+            <li id="explore" role="button" tabindex="0" title="Explore Aethery">
+                EXPLORE
+                <img src="explore.png" alt="">
+            </li>
+
+            <li id="memory" role="button" tabindex="0" title="See what Aethery remembers">
+                MEMORY
+            </li>
+
+            <li class="section-title">PROJECTS</li>
+            <li class="recent-chat-list">
+                <div id="projects"></div>
+            </li>
+
+            <li class="section-title">PINNED</li>
+
+            <li class="recent-chat-list pinned-chat-list">
+                <div id="pinned-chats"></div>
+            </li>
+            <li class="section-title">RECENTS</li>
+
+            <li class="recent-chat-list">
+                <div id="recent-chats"></div>
+            </li>
+        </ul>
+
+        <div class="account-box" id="account-box" hidden>
+            <div class="account-avatar" id="account-avatar" aria-hidden="true">A</div>
+            <div class="account-meta">
+                <span class="account-name" id="account-name"></span>
+                <span class="account-email" id="account-email"></span>
+            </div>
+            <button type="button" class="account-settings-btn" id="settings-btn"
+                title="Settings" aria-label="Open settings">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+                    <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+                    <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line>
+                    <line x1="17" y1="16" x2="23" y2="16"></line>
+                </svg>
+            </button>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="mainmenu">
+
+        <section id="images-menu" class="imgmenu">
+            <h2>Images</h2>
+            <p class="subtitle">What would you like to create today?</p>
+            <div class="images-suggestions">
+                <button type="button" class="suggestion-card">Anime</button>
+                <button type="button" class="suggestion-card">Ghibli</button>
+                <button type="button" class="suggestion-card">Scribble</button>
+                <button type="button" class="suggestion-card">Stickers</button>
+                <button type="button" class="suggestion-card">Icons</button>
+                <button type="button" class="suggestion-card">3D Avatars</button>
+                <button type="button" class="suggestion-card">Logos</button>
+                <button type="button" class="suggestion-card">Other</button>
+            </div>
+
+            <div class="images-gallery-header">
+                <h3>Your creations</h3>
+                <button type="button" id="refresh-images-btn" class="suggestion-card">
+                    Refresh
+                </button>
+            </div>
+
+            <div id="images-gallery" class="images-gallery" aria-live="polite">
+                Loading your images...
+            </div>
+        </section>
+
+        <section id="schedule-menu" class="imgmenu">
+            <h2>Schedule a task</h2>
+            <p class="subtitle">Aethery will help you organize your tasks!</p>
+            <div class="schedule-suggestions">
+                <button type="button" class="suggestion-card">Send an Email</button>
+                <button type="button" class="suggestion-card">Complete an Assignment</button>
+                <button type="button" class="suggestion-card">Plan my Weekend</button>
+                <button type="button" class="suggestion-card">Plan my Budget</button>
+                <button type="button" class="suggestion-card">Plan a Trip</button>
+                <button type="button" class="suggestion-card">Find Dining places near me</button>
+                <button type="button" class="suggestion-card">Job Application</button>
+                <button type="button" class="suggestion-card">Other</button>
+            </div>
+        </section>
+
+        <section id="library-menu" class="imgmenu">
+            <h2>Your Library</h2>
+            <p class="subtitle">All your material in one place!</p>
+            <div class="library-suggestions">
+                <button type="button" class="suggestion-card">All</button>
+                <button type="button" class="suggestion-card">Suggested</button>
+                <button type="button" class="suggestion-card">Favourites</button>
+                <button type="button" class="suggestion-card">Files</button>
+                <button type="button" class="suggestion-card">Images</button>
+            </div>
+            <div class="library-upload-controls">
+    <button type="button" id="upload-folder-btn" class="suggestion-card">
+        Upload folder
+    </button>
+
+    <button type="button" id="refresh-library-btn" class="suggestion-card">
+        Refresh
+    </button>
+</div>
+
+<div id="library-files" class="library-files" aria-live="polite">
+    Loading files...
+</div>
+        </section>
+
+        <section id="explore-menu" class="imgmenu">
+            <h2>Explore</h2>
+            <p class="subtitle">Discover the features available in Aethery!</p>
+            <div class="explore-suggestions">
+                <button type="button" class="suggestion-card">Plugins</button>
+                <button type="button" class="suggestion-card">Maps</button>
+                <button type="button" class="suggestion-card">Prompts</button>
+                <button type="button" class="suggestion-card">Other</button>
+            </div>
+        </section>
+
+        <section id="memory-menu" class="imgmenu">
+            <h2>Memory</h2>
+            <p class="subtitle">
+                Aethery only remembers what you approve. You can add or delete memories at any time.
+            </p>
+
+            <div class="memory-add">
+                <input type="text" id="memory-input" maxlength="300"
+                    placeholder="Add something for Aethery to remember..."
+                    aria-label="Add a memory">
+                <button type="button" id="memory-add-btn" class="suggestion-card">Add</button>
+            </div>
+
+            <div id="memory-pending" class="memory-pending"></div>
+            <div id="memory-list" class="memory-list" aria-live="polite"></div>
+        </section>
+
+        <section id="settings-menu" class="imgmenu settings-panel">
+            <h2>Settings</h2>
+
+            <div class="settings-tabs" role="tablist">
+                <button type="button" class="settings-tab active" data-tab="account">Account</button>
+                <button type="button" class="settings-tab" data-tab="appearance">Appearance</button>
+                <button type="button" class="settings-tab" data-tab="voice">Voice</button>
+                <button type="button" class="settings-tab" data-tab="ai">AI &amp; Memory</button>
+                <button type="button" class="settings-tab" data-tab="data">Data</button>
+            </div>
+
+            <div class="settings-body">
+
+                <!-- ACCOUNT -->
+                <div class="settings-page" data-page="account">
+                    <div class="settings-card">
+                        <h3>Profile</h3>
+                        <label class="settings-label" for="set-name">Display name</label>
+                        <div class="settings-row">
+                            <input type="text" id="set-name" maxlength="40">
+                            <button type="button" id="save-name-btn" class="settings-btn">Save</button>
+                        </div>
+                        <p class="settings-note">Email: <strong id="set-email"></strong></p>
+                        <p class="settings-status" id="profile-status"></p>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Change password</h3>
+                        <input type="password" id="pw-current" placeholder="Current password" autocomplete="current-password">
+                        <input type="password" id="pw-new" placeholder="New password (8+ characters)" autocomplete="new-password">
+                        <div class="settings-row">
+                            <button type="button" id="change-pw-btn" class="settings-btn">Change password</button>
+                        </div>
+                        <p class="settings-status" id="password-status"></p>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Session</h3>
+                        <div class="settings-row">
+                            <button type="button" id="logout-btn" class="settings-btn">Log out</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- APPEARANCE -->
+                <div class="settings-page" data-page="appearance" hidden>
+                    <div class="settings-card">
+                        <h3>Interface size</h3>
+                        <p class="settings-note">Makes text, buttons and the input box smaller or larger on this device.</p>
+                        <div class="settings-segment" id="size-options">
+                            <button type="button" class="settings-seg" data-size="small">Small</button>
+                            <button type="button" class="settings-seg" data-size="default">Default</button>
+                            <button type="button" class="settings-seg" data-size="large">Large</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VOICE -->
+                <div class="settings-page" data-page="voice" hidden>
+                    <div class="settings-card">
+                        <h3>Reading replies aloud</h3>
+                        <label class="settings-label" for="voice-select">Voice</label>
+                        <select id="voice-select"></select>
+                        <p class="settings-note">Voices marked &ldquo;Natural&rdquo; (Microsoft Edge) sound the most human.</p>
+
+                        <label class="settings-label" for="voice-rate">Speed: <span id="voice-rate-value">1.0</span>x</label>
+                        <input type="range" id="voice-rate" min="0.7" max="1.3" step="0.05" value="0.96">
+
+                        <label class="settings-check">
+                            <input type="checkbox" id="auto-read"> Read every reply aloud automatically
+                        </label>
+
+                        <div class="settings-row">
+                            <button type="button" id="test-voice-btn" class="settings-btn">Test voice</button>
+                        </div>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Speaking to Aethery</h3>
+                        <label class="settings-label" for="mic-language">Microphone language</label>
+                        <select id="mic-language">
+                            <option value="">Browser default</option>
+                            <option value="en-US">English (US)</option>
+                            <option value="en-IN">English (India)</option>
+                            <option value="en-GB">English (UK)</option>
+                            <option value="hi-IN">Hindi</option>
+                            <option value="es-ES">Spanish</option>
+                            <option value="fr-FR">French</option>
+                            <option value="de-DE">German</option>
+                            <option value="ar-SA">Arabic</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- AI & MEMORY -->
+                <div class="settings-page" data-page="ai" hidden>
+                    <div class="settings-card">
+                        <h3>Answer style</h3>
+                        <select id="answer-style">
+                            <option value="balanced">Balanced</option>
+                            <option value="concise">Short and to the point</option>
+                            <option value="detailed">Detailed and thorough</option>
+                        </select>
+                    </div>
+
+                    <div class="settings-card">
+                        <h3>Memory</h3>
+                        <label class="settings-check">
+                            <input type="checkbox" id="memory-toggle"> Let Aethery suggest things to remember
+                        </label>
+                        <p class="settings-note">Nothing is saved unless you approve it.</p>
+                        <div class="settings-row">
+                            <button type="button" id="open-memory-btn" class="settings-btn">View memories</button>
+                            <button type="button" id="clear-memory-btn" class="settings-btn danger">Clear all memories</button>
+                        </div>
+                        <p class="settings-status" id="ai-status"></p>
+                    </div>
+                </div>
+
+                <!-- DATA -->
+                <div class="settings-page" data-page="data" hidden>
+                    <div class="settings-card">
+                        <h3>Your data</h3>
+                        <div class="settings-row">
+                            <button type="button" id="export-btn" class="settings-btn">Export my data</button>
+                            <button type="button" id="delete-chats-btn" class="settings-btn danger">Delete all chats</button>
+                        </div>
+                        <p class="settings-status" id="data-status"></p>
+                    </div>
+
+                    <div class="settings-card danger-zone">
+                        <h3>Delete account</h3>
+                        <p class="settings-note">This permanently deletes your account, chats, memories and files.</p>
+                        <input type="password" id="delete-password" placeholder="Enter your password to confirm" autocomplete="current-password">
+                        <div class="settings-row">
+                            <button type="button" id="delete-account-btn" class="settings-btn danger">Delete my account</button>
+                        </div>
+                        <p class="settings-status" id="delete-status"></p>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- WELCOME SCREEN -->
+        <section class="welcome-screen" id="welcome-screen">
+            <h2>What Would You Like To Do Today?</h2>
+            <p class="subtitle">
+                Your ideas, questions and creativity start here.
+                Ask Aethery anything.
+            </p>
+            <div class="suggestions">
+                <button type="button" class="suggestion-card">Explain a difficult concept</button>
+                <button type="button" class="suggestion-card">Help me write some code</button>
+                <button type="button" class="suggestion-card">Generate creative ideas</button>
+                <button type="button" class="suggestion-card">Help me plan my day</button>
+            </div>
+        </section>
+
+        <!-- CHAT AREA -->
+        <div class="chat-area" id="chat-area" aria-live="polite"></div>
+
+        <!-- MESSAGE INPUT -->
+        <div class="input-container">
+            <button type="button" class="add-btn" id="add-btn"
+                aria-label="Choose an attachment" title="Choose an attachment">
+                <img src="add.png" alt="">
+            </button>
+
+            <input type="file" id="attachment-input" hidden multiple
+            accept="image/*,.tif,.tiff,.bmp,.pdf,.doc,.docx,.pptx,.xlsx,.txt,.md,.csv,.tsv,.json,.xml,.log,.html,.htm,.yaml,.yml,.ini,.toml,.sql,.py,.js,.ts,.css">
+
+            <input type="file" id="folder-input" hidden
+                webkitdirectory directory multiple>
+
+            <textarea class="input" id="message-input"
+                placeholder="Ask Aethery anything..." rows="1"
+                aria-label="Message Aethery"></textarea>
+
+            <button type="button" class="mic-btn" id="mic-btn"
+                aria-label="Speak your message" title="Speak your message">
+                <img src="mic.png" alt="">
+            </button>
+
+            <button type="button" class="send-btn" id="send-btn"
+                aria-label="Send message" title="Send message">
+                <img src="arrow3.png" alt="">
+            </button>
+        </div>
+    </main>
+</body>
+</html>
