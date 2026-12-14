@@ -18,7 +18,7 @@ const pinnedChats = document.querySelector("#pinned-chats");
 
 const newChatButton = document.querySelector("#new-chat");
 
-const BACKEND_URL = window.AETHERY_BACKEND || "http://127.0.0.1:5000";
+const BACKEND_URL = window.AETHERY_BACKEND || "https://aethery-ai.onrender.com";
 
 const menus = {
     images: {
