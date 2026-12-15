@@ -38,7 +38,7 @@ body {
 
 .menubar {
     position: fixed;
-    z-index: 10;
+    z-index: 1000;
     top: 0;
     left: 0;
     display: flex;
@@ -808,8 +808,9 @@ body {
     .menubar h2 {
         justify-content: center;
         width: 100%;
-        padding: 0;
-        font-size: 0;
+        padding: 1;
+        font-size: 20px;
+        font-weight:700;
     }
 
     .menubar h1 img,
@@ -821,14 +822,18 @@ body {
     .unordered-list {
         width: 100%;
         margin-top: 22px;
+        
     }
 
     .unordered-list li {
-        justify-content: center;
+        justify-content: space-between;
+        gap: 10px;
         min-height: 42px;
-        padding: 10px 5px;
+        padding: 20px 12px;
         overflow: hidden;
-        font-size: 0;
+        font-size: 12px;
+        font-weight:500;
+        
     }
 
     .unordered-list li img {
@@ -838,11 +843,11 @@ body {
     }
 
     .unordered-list li.section-title {
-        display: none;
+        display: flex;
     }
 
     .recent-chat-list {
-        display: none !important;
+        display: flex !important;
     }
 
     .mainmenu {
@@ -1674,13 +1679,14 @@ body.auth-open .mainmenu {
 
 @media (max-width: 600px) {
     .account-box {
-        flex-direction: column;
+        width: 100%;
+        flex-direction: row-reverse;
         gap: 6px;
         padding: 10px 4px 12px;
     }
 
     .account-meta {
-        display: none;
+        display: flex;
     }
 }
 
