@@ -15,12 +15,44 @@
 
     // When Flask serves this page (http://127.0.0.1:5000), everything is
     // on one address, which is the most reliable way to keep you logged in.
-    const servedByFlask =
-        window.location.protocol.startsWith("https");
+    // The login cookie is tied to the HOST NAME. "localhost" and
+    // "127.0.0.1" are different hosts, so the backend address must use the
+    // same host name as the page. Otherwise the cookie is never sent and
+    // the login screen appears again after every reload.
+    const pageHost = window.location.hostname;
+    const isLocalPage = pageHost === "127.0.0.1" || pageHost === "localhost";
+    const isHttpPage = window.location.protocol.startsWith("http");
 
-    const BACKEND = servedByFlask
-        ? window.location.origin
-        : "https://aethery-ai.onrender.com";
+    let BACKEND;
+
+    if (isHttpPage && window.location.port === "5000") {
+
+        // Flask serves this page: one address, most reliable.
+        BACKEND = window.location.origin;
+
+    } else if (isHttpPage && isLocalPage) {
+
+        // Page opened from another local server (e.g. Live Server on
+        // port 5500): keep the same host name, only change the port.
+        BACKEND = `${window.location.protocol}//${pageHost}:5000`;
+
+    } else if (isHttpPage) {
+
+        // Deployed on a real domain: backend is on the same origin.
+        BACKEND = window.location.origin;
+
+    } else {
+
+        // file:// pages cannot keep a login cookie. Open
+        // http://127.0.0.1:5000 instead of double-clicking index.html.
+        BACKEND = "http://127.0.0.1:5000";
+
+        console.warn(
+            "Aethery was opened as a file. Logins cannot be remembered " +
+            "this way. Open http://127.0.0.1:5000 in your browser instead."
+        );
+
+    }
 
     window.AETHERY_BACKEND = BACKEND;
 
@@ -846,30 +878,52 @@
 
     (async () => {
 
-        try {
+        // The server can be briefly unavailable (for example while Flask's
+        // debug reloader restarts it). Retry a few times before giving up,
+        // and show the login screen ONLY when the server really answered
+        // "not logged in".
+        const ATTEMPTS = 4;
 
-            const response = await fetch(`${BACKEND}/auth/me`);
+        for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
 
-            const data = await response.json();
+            try {
 
-            if (data.authenticated) {
+                const response = await fetch(`${BACKEND}/auth/me`, {
+                    cache: "no-store"
+                });
 
-                onLoggedIn(data.user);
+                const data = await response.json();
+
+                if (data.authenticated) {
+
+                    onLoggedIn(data.user);
+
+                    return;
+
+                }
+
+                showAuth();
 
                 return;
 
+            } catch (error) {
+
+                if (attempt < ATTEMPTS) {
+
+                    await new Promise(resolve =>
+                        setTimeout(resolve, 700 * attempt)
+                    );
+
+                }
+
             }
 
-            showAuth();
-
-        } catch (error) {
-
-            showAuth(
-                "Cannot reach Aethery's server. " +
-                "Please check that Flask is running."
-            );
-
         }
+
+        showAuth(
+            "Cannot reach Aethery's server. " +
+            "Please check that Flask is running."
+        );
 
     })();
 
