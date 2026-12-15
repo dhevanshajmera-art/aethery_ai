@@ -1839,3 +1839,33 @@ aside.closed {
     height: 28px;
     object-fit: contain;
 }
+
+@media (max-width: 768px) {
+    /* Make the open sidebar cover the screen like ChatGPT/Gemini */
+    #sidebar, .sidebar, aside {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        height: 100vh !important;
+        width: 85vw !important; /* Covers 85% of the screen; change to 100vw for full screen */
+        max-width: 320px;
+        z-index: 1001 !important; /* Higher than your floating button (1000) */
+        transition: transform 0.25s ease;
+    }
+
+    /* Instead of shrinking to a thin 68px bar on mobile, hide it completely when collapsed/closed */
+    #sidebar.collapsed, .sidebar.collapsed, aside.collapsed,
+    #sidebar.closed, .sidebar.closed, aside.closed {
+        display: none !important;
+    }
+
+    /* Show the floating Aethery button when the sidebar is hidden on mobile */
+    #sidebar.collapsed ~ #floating-aethery-btn,
+    .sidebar.collapsed ~ #floating-aethery-btn,
+    aside.collapsed ~ #floating-aethery-btn,
+    #sidebar.closed ~ #floating-aethery-btn,
+    .sidebar.closed ~ #floating-aethery-btn,
+    aside.closed ~ #floating-aethery-btn {
+        display: flex !important;
+    }
+}
