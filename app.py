@@ -92,12 +92,28 @@ app = Flask(__name__)
 app.secret_key = SECRET_KEY
 
 app.config.update(
+    # A unique cookie name. Browsers share cookies between ALL apps on
+    # 127.0.0.1 / localhost (the port is ignored), so another Flask project
+    # using the default name "session" would overwrite this login cookie
+    # and log you out on every visit.
+    SESSION_COOKIE_NAME="aethery_session",
+    SESSION_COOKIE_PATH="/",
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=COOKIE_SECURE,
     PERMANENT_SESSION_LIFETIME=timedelta(days=SESSION_DAYS),
+    # Every request pushes the expiry forward, so active users stay
+    # logged in for another SESSION_DAYS days.
+    SESSION_REFRESH_EACH_REQUEST=True,
     MAX_CONTENT_LENGTH=100 * 1024 * 1024,
 )
+
+if COOKIE_SECURE:
+    logging.getLogger(__name__).warning(
+        "AETHERY_HTTPS=1 is set, so the login cookie is only sent over "
+        "HTTPS. On plain http://127.0.0.1 you will be logged out on every "
+        "visit. Remove AETHERY_HTTPS from .env for local use."
+    )
 
 CORS(
     app,
