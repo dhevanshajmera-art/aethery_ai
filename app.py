@@ -1,3 +1,18 @@
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from datetime import timedelta
+from functools import wraps
+from io import BytesIO
+import base64
+import json
+import logging
+from pathlib import Path
+import re
+import threading
+import time
+from typing import Any, Sequence
+
 from flask import (
     Flask,
     Response,
@@ -67,18 +82,6 @@ from image_generator import (
     record_image_use,
 )
 from search_service import search_status
-
-from collections import defaultdict, deque
-from datetime import timedelta
-from functools import wraps
-from pathlib import Path
-
-import json
-import logging
-import os
-import re
-import threading
-import time
 
 
 # --------------------------------------------------
@@ -1274,6 +1277,673 @@ def remove_library_file(file_id):
 
 
 # --------------------------------------------------
+# DATA VISUALIZATION (PLOTLY / BOKEH / MATPLOTLIB)
+# --------------------------------------------------
+
+CHART_PALETTES: dict[str, list[str]] = {
+    "vivid": ["#2563EB", "#10B981", "#F59E0B", "#EC4899", "#8B5CF6", "#06B6D4"],
+    "colorblind": ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"],
+    "dark": ["#38BDF8", "#34D399", "#FBBF24", "#F472B6", "#A78BFA", "#22D3EE"],
+}
+
+
+def _chart_colors(palette: str) -> list[str]:
+    return CHART_PALETTES.get(palette, CHART_PALETTES["vivid"])
+
+
+def make_chart_png(
+    labels: list[str] | None = None,
+    values: list[float] | None = None,
+    title: str = "Objective Chart",
+    chart_type: str = "bar",
+    x_label: str = "",
+    y_label: str = "",
+    data: dict[str, Any] | None = None,
+    palette: str = "vivid",
+    dark_mode: bool = False,
+) -> bytes:
+    """Create a static chart and return raw PNG bytes."""
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot as plt
+    import numpy as np
+
+    ctype = (chart_type or "bar").lower().strip()
+    payload = data if isinstance(data, dict) else {}
+    colors = _chart_colors(palette)
+    bg = "#0F172A" if dark_mode else "#FFFFFF"
+    fg = "#F8FAFC" if dark_mode else "#0F172A"
+    grid = "#1E293B" if dark_mode else "#E2E8F0"
+
+    fig, ax = plt.subplots(figsize=(7.5, 4.5), dpi=150)
+    fig.patch.set_facecolor(bg)
+    ax.set_facecolor(bg)
+    ax.tick_params(colors=fg)
+    ax.xaxis.label.set_color(fg)
+    ax.yaxis.label.set_color(fg)
+    ax.title.set_color(fg)
+
+    if ctype == "histogram":
+        hist_vals = payload.get("values") if payload.get("values") is not None else values
+        if not hist_vals:
+            raise ValueError("values must be non-empty for a histogram.")
+        bins = payload.get("bins", 15)
+        ax.grid(True, color=grid, linestyle="--", linewidth=0.6, alpha=0.8)
+        ax.hist(hist_vals, bins=bins, color=colors[0], edgecolor=bg, alpha=0.9)
+
+    elif ctype == "scatter":
+        ax.grid(True, color=grid, linestyle="--", linewidth=0.6, alpha=0.8)
+        if "x" in payload and "y" in payload:
+            groups = {y_label or "Series": {"x": payload["x"], "y": payload["y"]}}
+        elif isinstance(payload.get("points"), dict):
+            groups = payload["points"]
+        else:
+            if not labels or not values or len(labels) != len(values):
+                raise ValueError("Provide x and y points, or matching labels and values.")
+            groups = {y_label or "Series": {"x": list(range(len(values))), "y": values}}
+        for idx, (name, grp) in enumerate(groups.items()):
+            ax.scatter(
+                grp.get("x", []),
+                grp.get("y", []),
+                color=colors[idx % len(colors)],
+                edgecolors=fg,
+                linewidths=0.6,
+                alpha=0.85,
+                label=name,
+            )
+        if len(groups) > 1:
+            ax.legend()
+
+    elif ctype == "heatmap":
+        matrix = np.asarray(payload.get("z", [[]]), dtype=float)
+        if matrix.size == 0:
+            raise ValueError("z matrix must be non-empty for a heatmap.")
+        im = ax.imshow(matrix, cmap="viridis", aspect="auto")
+        cbar = fig.colorbar(im, ax=ax)
+        cbar.ax.yaxis.set_tick_params(color=fg)
+        if payload.get("x_labels"):
+            ax.set_xticks(np.arange(len(payload["x_labels"])))
+            ax.set_xticklabels([str(v) for v in payload["x_labels"]])
+        if payload.get("y_labels"):
+            ax.set_yticks(np.arange(len(payload["y_labels"])))
+            ax.set_yticklabels([str(v) for v in payload["y_labels"]])
+
+    elif ctype == "pie":
+        if not labels or not values or len(labels) != len(values):
+            raise ValueError("labels and values must be non-empty and the same length.")
+        ax.pie(
+            values,
+            labels=labels,
+            colors=[colors[i % len(colors)] for i in range(len(values))],
+            autopct="%1.1f%%",
+            startangle=140,
+            textprops={"color": fg},
+        )
+        ax.axis("equal")
+
+    else:
+        series_map: dict[str, Sequence[float]] | None = (
+            payload.get("series") if isinstance(payload.get("series"), dict) else None
+        )
+        x_labels = list(payload.get("labels") or labels or [])
+        ax.grid(True, color=grid, linestyle="--", linewidth=0.6, alpha=0.8)
+
+        if series_map:
+            if not x_labels:
+                raise ValueError("labels must be non-empty when using series.")
+            if ctype == "line":
+                for idx, (name, vals) in enumerate(series_map.items()):
+                    ax.plot(
+                        x_labels,
+                        list(vals),
+                        marker="o",
+                        linewidth=2.2,
+                        color=colors[idx % len(colors)],
+                        label=name,
+                    )
+            else:
+                names = list(series_map.keys())
+                x_idx = np.arange(len(x_labels))
+                width = 0.8 / max(len(names), 1)
+                for idx, name in enumerate(names):
+                    offset = (idx - (len(names) - 1) / 2) * width
+                    ax.bar(
+                        x_idx + offset,
+                        list(series_map[name]),
+                        width=width,
+                        color=colors[idx % len(colors)],
+                        label=name,
+                    )
+                ax.set_xticks(x_idx)
+                ax.set_xticklabels([str(x) for x in x_labels])
+            ax.legend()
+        else:
+            if not x_labels or values is None or len(x_labels) != len(values):
+                raise ValueError("labels and values must be non-empty and the same length.")
+            if ctype == "line":
+                ax.plot(x_labels, values, marker="o", linewidth=2.2, color=colors[0])
+            else:
+                ax.bar(x_labels, values, color=colors[0])
+
+    if ctype not in ("pie", "heatmap"):
+        if x_label:
+            ax.set_xlabel(x_label)
+        if y_label:
+            ax.set_ylabel(y_label)
+
+    ax.set_title(title)
+    fig.tight_layout()
+
+    buf = BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def make_chart_plotly_html(
+    labels: list[str] | None = None,
+    values: list[float] | None = None,
+    title: str = "Interactive Chart",
+    chart_type: str = "line",
+    x_label: str = "X",
+    y_label: str = "Y",
+    data: dict[str, Any] | None = None,
+    palette: str = "vivid",
+    dark_mode: bool = False,
+) -> str:
+    """Create an interactive Plotly chart HTML snippet with zoom, pan, and exact hover."""
+    import plotly.graph_objects as go
+
+    ctype = (chart_type or "line").lower().strip()
+    payload = data if isinstance(data, dict) else {}
+    colors = _chart_colors(palette)
+    fig = go.Figure()
+
+    if ctype == "histogram":
+        hist_vals = payload.get("values") if payload.get("values") is not None else values
+        if not hist_vals:
+            raise ValueError("values must be non-empty for a histogram.")
+        nbins = payload.get("bins", 15)
+        fig.add_trace(
+            go.Histogram(
+                x=list(hist_vals),
+                nbinsx=nbins if isinstance(nbins, int) else None,
+                name=y_label or "Count",
+                marker=dict(color=colors[0], line=dict(width=1, color="#FFFFFF")),
+                hovertemplate=f"{x_label}: %{{x}}<br>Count: %{{y}}<extra></extra>",
+            )
+        )
+
+    elif ctype == "scatter":
+        if "x" in payload and "y" in payload:
+            groups = {y_label or "Series": {"x": payload["x"], "y": payload["y"]}}
+        elif isinstance(payload.get("points"), dict):
+            groups = payload["points"]
+        else:
+            if not labels or not values or len(labels) != len(values):
+                raise ValueError("Provide x and y points, or matching labels and values.")
+            groups = {y_label or "Series": {"x": list(range(len(values))), "y": values}}
+        for idx, (name, grp) in enumerate(groups.items()):
+            c = colors[idx % len(colors)]
+            fig.add_trace(
+                go.Scatter(
+                    x=grp.get("x", []),
+                    y=grp.get("y", []),
+                    name=name,
+                    mode="markers",
+                    marker=dict(size=9, color=c, line=dict(width=1.2, color="#FFFFFF")),
+                    hovertemplate=(
+                        f"<b>{name}</b><br>"
+                        f"{x_label}: %{{x:,.4f}}<br>"
+                        f"{y_label}: %{{y:,.4f}}<extra></extra>"
+                    ),
+                )
+            )
+
+    elif ctype == "heatmap":
+        z = payload.get("z")
+        if not z:
+            raise ValueError("z matrix must be non-empty for a heatmap.")
+        fig.add_trace(
+            go.Heatmap(
+                z=z,
+                x=payload.get("x_labels"),
+                y=payload.get("y_labels"),
+                colorscale="Viridis",
+                hovertemplate=(
+                    f"{x_label}: %{{x}}<br>"
+                    f"{y_label}: %{{y}}<br>"
+                    f"Value: %{{z:,.4f}}<extra></extra>"
+                ),
+            )
+        )
+
+    elif ctype == "pie":
+        if not labels or not values or len(labels) != len(values):
+            raise ValueError("labels and values must be non-empty and the same length.")
+        fig.add_trace(
+            go.Pie(
+                labels=labels,
+                values=values,
+                marker=dict(colors=[colors[i % len(colors)] for i in range(len(values))]),
+                hovertemplate="%{label}<br>Value: %{value:,.4f} (%{percent})<extra></extra>",
+            )
+        )
+
+    else:
+        series_map: dict[str, Sequence[float]] | None = (
+            payload.get("series") if isinstance(payload.get("series"), dict) else None
+        )
+        x_labels = list(payload.get("labels") or labels or [])
+        trace_cls = go.Bar if ctype == "bar" else go.Scatter
+
+        if series_map:
+            if not x_labels:
+                raise ValueError("labels must be non-empty when using series.")
+            for idx, (name, vals) in enumerate(series_map.items()):
+                c = colors[idx % len(colors)]
+                if trace_cls is go.Bar:
+                    fig.add_trace(
+                        go.Bar(
+                            x=x_labels,
+                            y=list(vals),
+                            name=name,
+                            marker_color=c,
+                            hovertemplate=(
+                                f"<b>{name}</b><br>"
+                                f"{x_label}: %{{x}}<br>"
+                                f"{y_label}: %{{y:,.4f}}<extra></extra>"
+                            ),
+                        )
+                    )
+                else:
+                    fig.add_trace(
+                        go.Scatter(
+                            x=x_labels,
+                            y=list(vals),
+                            name=name,
+                            mode="lines+markers",
+                            line=dict(color=c, width=3),
+                            marker=dict(size=8, color=c, line=dict(width=1.5, color="#FFFFFF")),
+                            hovertemplate=(
+                                f"<b>{name}</b><br>"
+                                f"{x_label}: %{{x}}<br>"
+                                f"{y_label}: %{{y:,.4f}}<extra></extra>"
+                            ),
+                        )
+                    )
+            if trace_cls is go.Bar:
+                fig.update_layout(barmode="group")
+            else:
+                fig.update_layout(hovermode="x unified")
+        else:
+            if not x_labels or values is None or len(x_labels) != len(values):
+                raise ValueError("labels and values must be non-empty and the same length.")
+            if trace_cls is go.Bar:
+                fig.add_trace(
+                    go.Bar(
+                        x=x_labels,
+                        y=values,
+                        name=y_label or "Value",
+                        marker_color=colors[0],
+                        hovertemplate=(
+                            f"{x_label}: %{{x}}<br>"
+                            f"{y_label}: %{{y:,.4f}}<extra></extra>"
+                        ),
+                    )
+                )
+            else:
+                fig.add_trace(
+                    go.Scatter(
+                        x=x_labels,
+                        y=values,
+                        name=y_label or "Value",
+                        mode="lines+markers",
+                        line=dict(color=colors[0], width=3),
+                        marker=dict(size=8, color=colors[0], line=dict(width=1.5, color="#FFFFFF")),
+                        hovertemplate=(
+                            f"{x_label}: %{{x}}<br>"
+                            f"{y_label}: %{{y:,.4f}}<extra></extra>"
+                        ),
+                    )
+                )
+                fig.update_layout(hovermode="x unified")
+
+    bg = "#0F172A" if dark_mode else "#FFFFFF"
+    grid = "#1E293B" if dark_mode else "#E2E8F0"
+    fg = "#F8FAFC" if dark_mode else "#0F172A"
+
+    fig.update_layout(
+        title=dict(text=title, font=dict(size=18, color=fg)),
+        xaxis=dict(title=x_label, gridcolor=grid, showspikes=True, spikemode="across"),
+        yaxis=dict(title=y_label, gridcolor=grid, showspikes=True, spikemode="across"),
+        paper_bgcolor=bg,
+        plot_bgcolor=bg,
+        font=dict(color=fg),
+        dragmode="zoom",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+        margin=dict(l=50, r=30, t=70, b=50),
+    )
+
+    return fig.to_html(
+        full_html=False,
+        include_plotlyjs="cdn",
+        config={
+            "displayModeBar": True,
+            "scrollZoom": True,
+            "displaylogo": False,
+            "modeBarButtonsToAdd": ["toggleSpikelines"],
+        },
+    )
+
+
+def make_chart_bokeh_components(
+    labels: list[str] | None = None,
+    values: list[float] | None = None,
+    title: str = "Interactive Chart",
+    chart_type: str = "line",
+    x_label: str = "X",
+    y_label: str = "Y",
+    data: dict[str, Any] | None = None,
+    palette: str = "vivid",
+) -> dict[str, str]:
+    """Create an interactive Bokeh chart {'script': ..., 'div': ...} with hover & zoom."""
+    from bokeh.embed import components
+    from bokeh.models import ColumnDataSource, HoverTool, LinearColorMapper, WheelZoomTool
+    from bokeh.palettes import Viridis256
+    from bokeh.plotting import figure
+    from bokeh.transform import dodge
+    import numpy as np
+
+    ctype = (chart_type or "line").lower().strip()
+    payload = data if isinstance(data, dict) else {}
+    colors = _chart_colors(palette)
+    hover_renderers = []
+
+    if ctype == "histogram":
+        hist_vals = payload.get("values") if payload.get("values") is not None else values
+        if not hist_vals:
+            raise ValueError("values must be non-empty for a histogram.")
+        arr = np.asarray(hist_vals, dtype=float)
+        bins = payload.get("bins", 15)
+        counts, edges = np.histogram(arr, bins=bins)
+        src = ColumnDataSource(data={"left": edges[:-1], "right": edges[1:], "top": counts})
+        p = figure(
+            title=title,
+            x_axis_label=x_label,
+            y_axis_label=y_label,
+            height=420,
+            sizing_mode="stretch_width",
+            tools="pan,box_zoom,reset,save",
+        )
+        qd = p.quad(
+            top="top",
+            bottom=0,
+            left="left",
+            right="right",
+            source=src,
+            fill_color=colors[0],
+            line_color="#FFFFFF",
+        )
+        p.add_tools(
+            HoverTool(
+                renderers=[qd],
+                tooltips=[
+                    ("Bin Range", "@left{0,0.00} to @right{0,0.00}"),
+                    ("Count", "@top{0,0}"),
+                ],
+            )
+        )
+
+    elif ctype == "scatter":
+        if "x" in payload and "y" in payload:
+            groups = {y_label or "Series": {"x": payload["x"], "y": payload["y"]}}
+        elif isinstance(payload.get("points"), dict):
+            groups = payload["points"]
+        else:
+            if not labels or not values or len(labels) != len(values):
+                raise ValueError("Provide x and y points, or matching labels and values.")
+            groups = {y_label or "Series": {"x": list(range(len(values))), "y": values}}
+        p = figure(
+            title=title,
+            x_axis_label=x_label,
+            y_axis_label=y_label,
+            height=420,
+            sizing_mode="stretch_width",
+            tools="pan,box_zoom,reset,save",
+        )
+        for idx, (name, grp) in enumerate(groups.items()):
+            c = colors[idx % len(colors)]
+            xs = list(grp.get("x", []))
+            ys = list(grp.get("y", []))
+            src = ColumnDataSource(data={"x": xs, "y": ys, "group": [name] * len(xs)})
+            sc = p.scatter(
+                "x", "y", source=src, size=9, color=c,
+                line_color="#FFFFFF", legend_label=name,
+            )
+            hover_renderers.append(sc)
+        p.add_tools(
+            HoverTool(
+                renderers=hover_renderers,
+                tooltips=[
+                    ("Group", "@group"),
+                    (x_label, "@x{0,0.0000}"),
+                    (y_label, "@y{0,0.0000}"),
+                ],
+            )
+        )
+        if len(groups) > 1:
+            p.legend.click_policy = "hide"
+
+    elif ctype == "heatmap":
+        matrix = np.asarray(payload.get("z", [[]]), dtype=float)
+        if matrix.size == 0:
+            raise ValueError("z matrix must be non-empty for a heatmap.")
+        rows, cols = matrix.shape
+        x_labels = [str(v) for v in (payload.get("x_labels") or range(cols))]
+        y_labels = [str(v) for v in (payload.get("y_labels") or range(rows))]
+        xs, ys, zs = [], [], []
+        for r_idx, y_val in enumerate(y_labels):
+            for c_idx, x_val in enumerate(x_labels):
+                xs.append(x_val)
+                ys.append(y_val)
+                zs.append(float(matrix[r_idx, c_idx]))
+        mapper = LinearColorMapper(
+            palette=Viridis256,
+            low=min(zs) if zs else 0.0,
+            high=max(zs) if zs else 1.0,
+        )
+        src = ColumnDataSource(data={"x": xs, "y": ys, "z": zs})
+        p = figure(
+            title=title,
+            x_range=x_labels,
+            y_range=y_labels,
+            x_axis_label=x_label,
+            y_axis_label=y_label,
+            height=420,
+            sizing_mode="stretch_width",
+            tools="pan,box_zoom,reset,save",
+        )
+        rt = p.rect(
+            x="x", y="y", width=1, height=1, source=src,
+            fill_color={"field": "z", "transform": mapper},
+            line_color=None,
+        )
+        p.add_tools(
+            HoverTool(
+                renderers=[rt],
+                tooltips=[
+                    (x_label, "@x"),
+                    (y_label, "@y"),
+                    ("Value", "@z{0,0.0000}"),
+                ],
+            )
+        )
+
+    else:
+        series_map: dict[str, Sequence[float]] | None = (
+            payload.get("series") if isinstance(payload.get("series"), dict) else None
+        )
+        x_labels = [str(x) for x in (payload.get("labels") or labels or [])]
+        if not x_labels:
+            raise ValueError("labels must be non-empty.")
+
+        if series_map:
+            groups = {k: list(v) for k, v in series_map.items()}
+        else:
+            if values is None or len(x_labels) != len(values):
+                raise ValueError("labels and values must be non-empty and the same length.")
+            groups = {y_label or "Value": list(values)}
+
+        p = figure(
+            title=title,
+            x_range=x_labels,
+            x_axis_label=x_label,
+            y_axis_label=y_label,
+            height=420,
+            sizing_mode="stretch_width",
+            tools="pan,box_zoom,reset,save",
+        )
+        names = list(groups.keys())
+        n_series = max(len(names), 1)
+        for idx, name in enumerate(names):
+            c = colors[idx % len(colors)]
+            vals = groups[name]
+            src = ColumnDataSource(
+                data={"x": x_labels, "y": vals, "series_name": [name] * len(x_labels)}
+            )
+            if ctype == "bar":
+                offset = (idx - (n_series - 1) / 2) * (0.75 / n_series)
+                x_pos = dodge("x", offset, range=p.x_range) if n_series > 1 else "x"
+                br = p.vbar(
+                    x=x_pos,
+                    top="y",
+                    width=0.75 / n_series,
+                    source=src,
+                    color=c,
+                    legend_label=name,
+                )
+                hover_renderers.append(br)
+            else:
+                p.line("x", "y", source=src, line_width=3, color=c, legend_label=name)
+                sc = p.scatter(
+                    "x", "y", source=src, size=8, color=c,
+                    line_color="#FFFFFF", legend_label=name,
+                )
+                hover_renderers.append(sc)
+
+        p.add_tools(
+            HoverTool(
+                renderers=hover_renderers,
+                tooltips=[
+                    ("Series", "@series_name"),
+                    (x_label, "@x"),
+                    (y_label, "@y{0,0.0000}"),
+                ],
+            )
+        )
+        p.legend.click_policy = "hide"
+
+    wheel = WheelZoomTool(dimensions="both")
+    p.add_tools(wheel)
+    p.toolbar.active_scroll = wheel
+
+    script, div = components(p)
+    return {"script": script, "div": div}
+
+
+@app.route("/charts/generate", methods=["POST"])
+@login_required
+def generate_chart_route():
+    """
+    Generate interactive (Plotly/Bokeh) or static (Matplotlib) charts
+    without consuming the image generation quota.
+    """
+    try:
+        payload = read_json_body()
+        engine = str(payload.get("engine", "plotly")).lower().strip()
+        chart_type = str(payload.get("chart_type", "line")).lower().strip()
+        title = str(payload.get("title") or "Chart")
+        x_label = str(payload.get("x_label") or "X")
+        y_label = str(payload.get("y_label") or "Y")
+        palette = str(payload.get("palette") or "vivid")
+        dark_mode = bool(payload.get("dark_mode", False))
+
+        labels = payload.get("labels")
+        values = payload.get("values")
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else None
+
+        if engine == "plotly":
+            html = make_chart_plotly_html(
+                labels=labels,
+                values=values,
+                title=title,
+                chart_type=chart_type,
+                x_label=x_label,
+                y_label=y_label,
+                data=data,
+                palette=palette,
+                dark_mode=dark_mode,
+            )
+            return jsonify({"success": True, "engine": "plotly", "html": html})
+
+        if engine == "bokeh":
+            comps = make_chart_bokeh_components(
+                labels=labels,
+                values=values,
+                title=title,
+                chart_type=chart_type,
+                x_label=x_label,
+                y_label=y_label,
+                data=data,
+                palette=palette,
+            )
+            return jsonify({"success": True, "engine": "bokeh", **comps})
+
+        if engine == "matplotlib":
+            png_bytes = make_chart_png(
+                labels=labels,
+                values=values,
+                title=title,
+                chart_type=chart_type,
+                x_label=x_label,
+                y_label=y_label,
+                data=data,
+                palette=palette,
+                dark_mode=dark_mode,
+            )
+            b64_png = base64.b64encode(png_bytes).decode("utf-8")
+            return jsonify({
+                "success": True,
+                "engine": "matplotlib",
+                "mime_type": "image/png",
+                "image": f"data:image/png;base64,{b64_png}",
+            })
+
+        return jsonify({
+            "success": False,
+            "error": "Unsupported engine. Choose plotly, bokeh, or matplotlib."
+        }), 400
+
+    except ValueError as error:
+        return jsonify({"success": False, "error": str(error)}), 400
+
+    except ImportError as error:
+        return jsonify({
+            "success": False,
+            "error": f"Missing charting library dependency: {error}"
+        }), 500
+
+    except Exception:
+        app.logger.exception("Aethery chart generation error")
+        return jsonify({
+            "success": False,
+            "error": "Unable to generate the chart."
+        }), 500
+
+
+# --------------------------------------------------
 # UPLOAD SIZE ERROR
 # --------------------------------------------------
 
@@ -1285,15 +1955,6 @@ def handle_large_upload(error):
         "error": "The total upload size cannot exceed 100 MB."
     }), 413
 
-
-# --------------------------------------------------
-# RUN SERVER
-# --------------------------------------------------
-
 if __name__ == "__main__":
-
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=os.getenv("FLASK_DEBUG", "1") == "1"
-    )
+    app.run(host="0.0.0.0", 
+        port=5000)
