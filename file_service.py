@@ -524,3 +524,108 @@ def delete_user_files(owner_id):
             )
 
         _write_index(remaining)
+
+# --------------------------------------------------
+# SAVE A GENERATED DOCUMENT OR OTHER FILE
+# --------------------------------------------------
+
+def save_generated_file(
+    content,
+    filename,
+    owner_id,
+    kind="generated_file",
+    prompt=""
+):
+    """
+    Save generated files using the same storage and index
+    as uploaded files and generated images.
+    """
+
+    initialize_file_storage()
+
+    if owner_id is None:
+        raise ValueError(
+            "You must be logged in to save generated files."
+        )
+
+    if not isinstance(content, bytes) or not content:
+        raise ValueError("Generated file is empty or invalid.")
+
+    if len(content) > MAX_FILE_SIZE:
+        raise ValueError("Generated file exceeds the 25 MB limit.")
+
+    if not filename:
+        raise ValueError("Generated file has no filename.")
+
+    safe_name = secure_filename(Path(filename).name)
+
+    if not safe_name or not Path(safe_name).suffix:
+        raise ValueError("Generated filename or extension is invalid.")
+
+    with _storage_lock:
+        index = _read_index()
+
+        owned_count = sum(
+            1 for item in index
+            if item.get("owner_id") == owner_id
+        )
+
+        if owned_count >= MAX_STORED_FILES:
+            raise ValueError(
+                "Your Aethery Library has reached its file limit."
+            )
+
+        file_id = uuid.uuid4().hex
+        extension = Path(safe_name).suffix.lower()
+        stored_name = f"{file_id}{extension}"
+
+        destination = FILES_DIR / stored_name
+        destination.write_bytes(content)
+
+        now = datetime.now()
+
+        metadata = {
+            "id": file_id,
+            "name": safe_name,
+            "original_name": safe_name,
+            "relative_path": f"Generated files/{safe_name}",
+            "stored_name": stored_name,
+            "size": len(content),
+            "extension": extension,
+            "uploaded_at": now.isoformat(),
+            "owner_id": owner_id,
+            "kind": kind,
+            "prompt": (prompt or "")[:500],
+        }
+
+        index.append(metadata)
+        _write_index(index)
+
+    return {
+        key: value
+        for key, value in metadata.items()
+        if key not in ("stored_name", "owner_id")
+    }
+    """
+    Save a generated document using the existing file storage system.
+    """
+    import uuid
+    from pathlib import Path
+
+    user_id = str(user_id)
+    filename = Path(filename).name
+
+    file_id = str(uuid.uuid4())
+
+    # Use the existing upload/storage directory.
+    upload_dir = Path(__file__).resolve().parent / "generated_files" / user_id
+    upload_dir.mkdir(parents=True, exist_ok=True)
+
+    file_path = upload_dir / f"{file_id}_{filename}"
+    file_path.write_bytes(file_bytes)
+
+    return {
+        key: value
+        for key, value in metadata.items()
+        if key not in ("stored_name", "owner_id")
+    }
