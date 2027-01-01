@@ -478,3 +478,19 @@ AI_FAST_PROVIDER_ORDER = [
 AETHERY_ENFORCE_PLAN_LIMITS = (
     clean(os.getenv("AETHERY_ENFORCE_PLAN_LIMITS", "0")) == "1"
 )
+
+# =====================================================
+# TRANSLATION SETTINGS
+# =====================================================
+
+TRANSLATION_ENABLED = os.getenv(
+    "TRANSLATION_ENABLED", "true"
+).lower() == "true"
+
+TRANSLATION_DEFAULT_TARGET = os.getenv(
+    "TRANSLATION_DEFAULT_TARGET", "English"
+)
+
+TRANSLATION_MAX_CHARS = int(
+    os.getenv("TRANSLATION_MAX_CHARS", "10000")
+)
