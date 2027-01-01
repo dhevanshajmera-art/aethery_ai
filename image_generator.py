@@ -236,7 +236,7 @@ def _gemini_with_key(key, prompt, image_data=None, mime_type=None):
 def _run_gemini(prompt, image_data=None, mime_type=None):
     if not GEMINI_API_KEYS:
         raise ImageGenerationError(
-            "No Gemini API key is configured."
+            "Unable to generate images."
         )
 
     pool = _get_gemini_pool()
@@ -380,7 +380,7 @@ def generate_image_bytes(prompt):
     if not usable:
         raise ImageGenerationError(
             "Image generation is not configured. "
-            "Check your Gemini API key and image provider settings."
+            "Check your image provider settings."
         )
 
     categories = []
