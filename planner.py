@@ -341,19 +341,14 @@ def plan_request(
     search_mode="balanced",
     tool="auto",
     has_attachments=False,
+    has_images=False,
     search_enabled=True,
     image_enabled=True
 ):
     """
     Decide what to do with this message.
 
-    Returns a dictionary:
-        action:        "answer" | "search" | "image"
-        queries:       search queries (when action is "search")
-        image_prompt:  picture description (when action is "image")
-        source:        "rules" or "planner" (for the logs)
-
-    This function never raises.
+    has_images is accepted for compatibility with chat_service.py.
     """
 
     message = (message or "").strip()
@@ -391,7 +386,6 @@ def plan_request(
         )
 
         return result
-
 
 def _plan(
     message,
